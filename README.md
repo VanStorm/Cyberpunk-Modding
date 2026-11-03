@@ -2,19 +2,29 @@
 
 ## cyberpunk2077-resource-paths.7z
 
-A SQLite database mapping 552,514 verified FNV1a64 file hashes to human-readable
-resource paths for Cyberpunk 2077 version 2.5, including all Phantom Liberty (EP1)
-content. All paths have been verified against the real game archive indexes.
+A SQLite database (`cyberpunk2077-resource-paths.db`) mapping FNV1a64 file hashes to
+human-readable resource paths for Cyberpunk 2077 versions 2.31 and 2.5, including all
+Phantom Liberty (EP1) content. All paths have been verified against the real game
+archive indexes.
 
-The database also includes 206,278 unshipped paths -- valid resource paths that
+For each game version it lists every shipped file (544,670 in 2.31, 553,470 in 2.5)
+with its resolved path (99.97% and 99.83% coverage) and, for the base game and EP1
+copy of the file, the content hash, size and segment count from the archive index.
+That makes it possible to see which files changed between versions (179,688 from
+2.31 to 2.5) and which base game files Phantom Liberty replaces with its own copy.
+
+The database also includes 206,780 unshipped paths -- valid resource paths that
 resolve correctly but are not present in any cooked archive. These represent cut
-content, development-only assets, and files renamed or merged before shipping.
+content, development-only assets, source assets, and files renamed or merged before
+shipping.
 
-`cyberpunk2077-resource-paths.db` is kept for compatibility with tools that already
-reference it. It contains 2.31 data with an older schema.
+The schema changed from the previous release (one table per game version instead of
+a single `paths` table); the README below has a migration table. The uncompressed
+legacy 2.31 database is no longer included.
 
 The database is useful for any tool that needs to resolve game file hashes to
-readable paths, such as mod conflict checkers, asset browsers, or modding utilities.
+readable paths or compare game versions, such as mod conflict checkers, asset
+browsers, patch-impact checks, or modding utilities.
 
 See [cyberpunk2077-resource-paths/README.md](cyberpunk2077-resource-paths/README.md)
 for the full schema, hash algorithm, and usage examples.

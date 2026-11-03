@@ -1,28 +1,44 @@
 # cyberpunk2077-resource-paths.db
 
-> **Note:** `cyberpunk2077-resource-paths.db` is the legacy 2.31 database, kept
-> for compatibility with tools that already reference it. The latest database is
-> distributed as `cyberpunk2077-resource-paths.7z` and contains 2.5 data with the
-> updated schema described below.
+> **Note:** The database is distributed as `cyberpunk2077-resource-paths.7z`. It
+> contains `cyberpunk2077-resource-paths.db` with game versions 2.31 and 2.5 in the
+> schema described below. The previous releases' schema (single `paths` table) is
+> gone; see [Migrating from the previous schema](#migrating-from-the-previous-schema).
 
 A SQLite database mapping FNV1a64 file hashes to human-readable resource paths for
-Cyberpunk 2077 (including Phantom Liberty / EP1).
+Cyberpunk 2077 (including Phantom Liberty / EP1), with per-version file data.
 
-All paths have been verified against the real game archive indexes. Paths confirmed
-in the cooked archives are in the `paths` table. Paths that resolve correctly but
-are not present in any archive (cut content, dev-only assets) are preserved in the
-`unshipped` table.
+For every game version it lists every file the game ships: its hash, its path
+(where known), and for the base game and EP1 copy of the file the content hash,
+size and segment count stored in the archive index. This lets you resolve hashes
+to paths, compare what changed between game versions, and see which base game
+files Phantom Liberty ships its own copy of.
+
+All paths have been verified against the real game archive indexes. Paths that
+resolve correctly but are not present in any archive (cut content, dev-only
+assets, source assets) are kept in the `unshipped` table.
 
 ## Stats
 
+| Metric | 2.31 | 2.5 |
+|---|---|---|
+| Files shipped (unique hashes) | 544,670 | 553,470 |
+| Resolved paths | 544,520 | 552,517 |
+| Unresolved hashes | 150 | 953 |
+| Coverage | 99.97% | 99.83% |
+| Base game only | 427,174 | 436,272 |
+| EP1 only | 84,487 | 84,742 |
+| In both, EP1 copy differs | 26,099 | 25,431 |
+| In both, EP1 copy identical | 6,910 | 7,025 |
+| Phantom entries (no data) | 0 | 0 |
+
 | Metric | Value |
 |---|---|
-| Game version | 2.5 |
-| Verified paths | 552,514 |
-| Unshipped paths | 206,278 |
-| Unresolved hashes | 956 |
-| Total archive files | 553,470 |
-| Archives scanned | content + EP1 |
+| Unshipped paths (version independent) | 206,780 |
+| Distinct resolved paths across both versions | 553,223 |
+| Unresolved hashes across both versions | 954 |
+| Archives scanned | `archive\pc\content` (base game) and `archive\pc\ep1` |
+| 2.31 to 2.5 | 179,688 files changed, 9,507 added, 707 removed |
 
 ## Background
 
@@ -33,95 +49,128 @@ game's own resource files.
 
 This database was built through multiple passes, then verified against the game archives:
 
-1. **CR2W import extraction** -- every file in every base-game and EP1 archive was
+1. **Archive index scan** -- every base game and EP1 archive index was read for each
+   game version. This gives the complete list of shipped hashes and, per file, the
+   SHA1 content hash, decompressed size and segment count recorded in the index.
+
+2. **CR2W import extraction** -- every file in every base-game and EP1 archive was
    decompressed via Oodle Kraken and its CR2W import table parsed to collect all
-   referenced resource paths. This alone yielded ~556K paths (~80% coverage).
+   referenced resource paths.
 
-2. **External source ingestion** -- additional paths ingested from MlsetupBuilder
-   `materialDB.json` and `tablemodels.json` (44K+ `.glb` model paths) and
-   WolvenKit's `red.kark` dependency database.
+3. **External source ingestion** -- additional paths ingested from MlsetupBuilder
+   `materialDB.json` and `tablemodels.json` (44K+ `.glb` model paths).
 
-3. **Deep body scan** -- full regex scan of decompressed CR2W property and export
+4. **Deep body scan** -- full regex scan of decompressed CR2W property and export
    data (beyond the imports table) found additional paths embedded as string
    properties.
 
-4. **WolvenKit JSON exports** -- a set of exported game files was scanned for
+5. **WolvenKit JSON exports** -- a set of exported game files was scanned for
    `DepotPath.$value` references, adding further paths.
 
-5. **Smart resolution** -- GPU-accelerated stem expansion and sibling inference:
+6. **Smart resolution** -- GPU-accelerated stem expansion and sibling inference:
    known path stems combined with known suffixes and extensions (texture variants,
    LOD levels) hashed in bulk and matched against the remaining unresolved set.
 
-6. **Token recombination** -- GPU-accelerated per-directory token recombination:
+7. **Token recombination** -- GPU-accelerated per-directory token recombination:
    filename tokens extracted from resolved paths recombined (1-6 tokens) and
    matched against remaining unresolved hashes, including cross-directory token
    augmentation and numeric range expansion.
 
-7. **Verification pass** -- every collected path was normalized (backslash
-   collapse, lowercase) and its FNV1a64 hash recomputed. Paths whose hash exists
-   in a real game archive index go into the `paths` table. Paths with a valid hash
-   that are not in any archive go into the `unshipped` table (cut content,
-   dev-only assets, or files renamed before shipping).
+8. **Verification pass** -- every path is normalized (backslash collapse,
+   lowercase) and must hash to its row's hash; a hash has the same path in every
+   version; unshipped hashes appear in no version; the per-file columns are
+   consistent; and the newest version's table is compared against a fresh read of
+   the installed game's archive indexes. The database is only published when every
+   check passes.
+
+A path is valid for every game version (the hash is computed from the path alone),
+so a path found while scanning one version also resolves that hash in every other
+version that ships it.
 
 ## Schema
 
-### paths
+### files_&lt;version&gt;
+
+One table per game version, named after the version code: `files_2310` (2.31),
+`files_2500` (2.5). One row per hash shipped in that version. Every column after
+`path` exists twice, once for the base game copy (`basegame_`, from
+`archive\pc\content`) and once for the Phantom Liberty copy (`ep1_`, from
+`archive\pc\ep1`). A scope's columns are NULL when the file isn't in that scope.
 
 | Column | Type | Description |
 |---|---|---|
 | hash | INTEGER (PK) | FNV1a64 hash, stored as signed int64 |
-| path | TEXT | Human-readable resource path |
+| path | TEXT | Human-readable resource path; NULL if unresolved |
+| basegame_sha1 | TEXT | SHA1 from the archive index, 40 lowercase hex characters; NULL if not in the base game or a phantom entry |
+| basegame_size | INTEGER | Decompressed size in bytes (sum of all segments) |
+| basegame_segments | INTEGER | Number of data segments; NULL = not in the base game, 0 = phantom entry |
+| ep1_sha1 | TEXT | Same as `basegame_sha1`, for the EP1 copy |
+| ep1_size | INTEGER | Same as `basegame_size`, for the EP1 copy |
+| ep1_segments | INTEGER | Same as `basegame_segments`, for the EP1 copy |
 
-Also has index `idx_paths_path` on `path` for reverse lookups (path to hash).
+Every row is present in at least one scope (a CHECK constraint enforces it). The
+hash is the only index. To look up a path, compute its hash (see below).
+
+**About the SHA1:** it is the hash CD Projekt RED stores in each archive index entry,
+not one computed by this database. For files with a single segment it equals the
+SHA1 of the decompressed file. For files with buffers (2+ segments) it covers the
+data differently, so it can't be compared against an extracted file, but it is
+deterministic: it changes exactly when the file's content changes. Use it to compare
+versions or scopes, not to verify extracted files with more than one segment.
+
+When a file appears in several archives of the same scope, the copies are identical;
+the table holds one of them. Which archive holds a file isn't stored; tools such as
+WolvenKit can look that up.
 
 ### unshipped
 
-Valid resource paths whose hash does not appear in any cooked game archive. These
-represent cut content, development-only assets, or files that were renamed or
-merged before shipping. They are real CDPR resource paths, but the files are not
-present in the shipped game and cannot be extracted.
-
-Also accessible via the `unshipped_paths` view.
+Valid resource paths whose hash does not appear in any game version's archives.
+These are cut content, development-only assets, source assets referenced by cooked
+files (for example `.glb`, `.xbm` and `.mlmask` sources), or files renamed before
+shipping. They are real CDPR resource paths, but the files are not present in the
+shipped game and cannot be extracted. If a later game version ships one of them,
+it moves into that version's `files_` table.
 
 | Column | Type | Description |
 |---|---|---|
 | hash | INTEGER (PK) | FNV1a64 hash, stored as signed int64 |
 | path | TEXT | Resource path not present in any archive |
 
-### unresolved
-
-Hashes found in game archives that could not be resolved to a path string.
-
-| Column | Type | Description |
-|---|---|---|
-| hash | INTEGER (PK) | FNV1a64 hash, stored as signed int64 |
-| source_archive | TEXT | Archive file the hash was found in |
-
-### phantom_hashes
-
-Archive index entries with no stored data segments. These are declared in the
-archive index but have no file content -- likely procedural resources, DLC stubs,
-or runtime-generated entries. Empty for version 2.5.
-
-| Column | Type | Description |
-|---|---|---|
-| hash | INTEGER (PK) | FNV1a64 hash, stored as signed int64 |
-| source_archive | TEXT | Archive file the hash was found in |
-
 ### versions
 
+One row per `files_` table.
+
 | Column | Type | Description |
 |---|---|---|
-| game_version | TEXT (PK) | Game version string, e.g. `2.5` |
-| flattened_at | TEXT | UTC timestamp when the verified DB was produced |
-| paths_added | INTEGER | Paths written from this version |
-| unshipped_added | INTEGER | Unshipped paths from this version |
+| game_version | INTEGER (PK) | Version code, e.g. `2310`, `2500` |
+| product_version | TEXT | Version as reported by `Cyberpunk2077.exe`, e.g. `2.31`, `2.5` |
+| table_name | TEXT | Name of the version's table, e.g. `files_2500` |
+| scanned_at | TEXT | UTC timestamp of the archive index scan |
+| entry_count | INTEGER | Number of rows in the version's table |
+
+### Version codes
+
+Version codes follow WolvenKit's numbering (major * 1000 + minor * 100 +
+hotfix * 10): 2.31 (2.3 hotfix 1) is `2310`, 2.5 is `2500`. They sort
+chronologically as plain integers, so the newest version is
+`SELECT table_name FROM versions ORDER BY game_version DESC LIMIT 1`.
+
+### Migrating from the previous schema
+
+| Previous | Now |
+|---|---|
+| `paths` (one version) | `files_<version>` rows with `path IS NOT NULL` |
+| `unresolved` | `files_<version>` rows with `path IS NULL` |
+| `phantom_hashes` | rows where every present scope has `segments = 0` |
+| `unshipped` | `unshipped` (unchanged columns) |
+| `source_archive` columns | not stored |
+| `idx_paths_path` index | none; compute the hash of the path instead |
 
 ## Hash algorithm
 
 FNV-1a 64-bit, applied to the resource path encoded as UTF-8 bytes (no null
-terminator). Paths use backslashes as separators, exactly as they appear in the
-game's CR2W import tables.
+terminator). Paths are lowercase and use backslashes as separators, exactly as they
+appear in the game's CR2W import tables.
 
 ```python
 FNV_OFFSET = 0xCBF29CE484222325
@@ -143,47 +192,85 @@ def to_signed64(value: int) -> int:
     if value >= 0x8000000000000000:
         return value - 0x10000000000000000
     return value
+```
 
-# Lookup example
-hash_val = to_signed64(fnv1a64("base\\characters\\player\\player.ent"))
-cursor.execute("SELECT path FROM paths WHERE hash = ?", (hash_val,))
+## Examples
 
-# Reverse lookup (path to hash)
-cursor.execute("SELECT hash FROM paths WHERE path = ?", ("base\\characters\\player\\player.ent",))
+```python
+import sqlite3
+
+connection = sqlite3.connect("cyberpunk2077-resource-paths.db")
+newest = connection.execute(
+    "SELECT table_name FROM versions ORDER BY game_version DESC LIMIT 1"
+).fetchone()[0]
+
+# Hash to path (newest version)
+hash_val = to_signed64(0x1BCD09F6F70A7818)
+row = connection.execute(f"SELECT path FROM [{newest}] WHERE hash = ?", (hash_val,)).fetchone()
+# -> ('base\\characters\\entities\\player\\player_wa_fpp.ent',)
+
+# Path to hash: compute it, then check whether and where the file ships
+path = "base\\characters\\entities\\player\\player_wa_fpp.ent"
+row = connection.execute(
+    f"SELECT basegame_sha1, ep1_sha1 FROM [{newest}] WHERE hash = ?",
+    (to_signed64(fnv1a64(path)),),
+).fetchone()
+# -> both set: the base game and Phantom Liberty each ship a copy
+```
+
+```sql
+-- Files that changed between 2.31 and 2.5
+SELECT b.hash, b.path
+FROM files_2310 a JOIN files_2500 b ON a.hash = b.hash
+WHERE a.basegame_sha1 IS NOT b.basegame_sha1 OR a.ep1_sha1 IS NOT b.ep1_sha1;
+
+-- Files added in 2.5
+SELECT hash, path FROM files_2500
+WHERE hash NOT IN (SELECT hash FROM files_2310);
+
+-- Base game files Phantom Liberty ships a different copy of (2.5)
+SELECT hash, path FROM files_2500
+WHERE basegame_sha1 IS NOT NULL AND ep1_sha1 IS NOT NULL
+  AND basegame_sha1 <> ep1_sha1;
+
+-- Unresolved hashes of a version
+SELECT hash FROM files_2500 WHERE path IS NULL;
 ```
 
 ## Path coverage
 
-All paths start with one of the known root prefixes:
+Resolved paths across both versions, by root folder:
 
 | Prefix | Count | Content |
 |---|---|---|
-| `base\` | 474,346 | Base game |
-| `ep1\` | 77,629 | Phantom Liberty |
-| `engine\` | 367 | Engine resources |
+| `base\` | 475,019 | Base game |
+| `ep1\` | 77,664 | Phantom Liberty |
+| `engine\` | 368 | Engine resources |
 | `dlc\` | 172 | DLC content |
 
 ## Top file types
 
+Resolved paths across both versions:
+
 | Extension | Count |
 |---|---|
-| `.wem` | 122,436 |
-| `.mesh` | 105,377 |
+| `.wem` | 122,439 |
+| `.mesh` | 105,379 |
 | `.json` | 74,071 |
-| `.xbm` | 56,397 |
-| `.streamingsector` | 26,384 |
+| `.xbm` | 56,406 |
+| `.streamingsector` | 26,435 |
 | `.gidata` | 23,097 |
-| `.ent` | 22,002 |
+| `.ent` | 22,004 |
 | `.mlsetup` | 17,867 |
-| `.anims` | 13,991 |
+| `.anims` | 13,993 |
 | `.mi` | 10,579 |
 
 ## Relation to other hash databases
 
 WolvenKit ships `red.kark`, a KARK-compressed SQLite database with 1,717,506 file
 hashes mapped to archive names. It contains no path strings. This database provides
-the path names for 552,514 of those hashes -- essentially complete coverage of all
-hashes WolvenKit tracks.
+the path names for essentially all hashes WolvenKit tracks for the shipped game, plus
+per-version content hashes that `red.kark` does not have.
 
 ## License
 
@@ -195,12 +282,13 @@ Released under CC BY 4.0. See LICENSE for details.
 
 - [WolvenKit](https://github.com/WolvenKit/) -- WolvenKit's JSON export
   pipeline was used to extract `DepotPath` references from exported game files.
-  WolvenKit's `red.kark` dependency database provided authoritative archive-to-hash
-  mappings used to identify unresolved hashes and their source archives.
+  WolvenKit's `red.kark` dependency database was used to cross-check unresolved
+  hashes, and its game version enum is the basis of the version codes.
 - [MlsetupBuilder](https://github.com/Neurolinked/MlsetupBuilder) -- MlsetupBuilder's
   bundled `tablemodels.json` and `materialDB.json` data files contributed resource
   paths.
 
 All path strings are derived from Cyberpunk 2077 game files. CD Projekt RED owns
 all rights to the original game content. This database contains only file path
-strings and their hashes, no game assets.
+strings, their hashes and the content hashes recorded in the archive indexes, no
+game assets.
