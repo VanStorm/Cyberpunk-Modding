@@ -8,7 +8,7 @@ Phantom Liberty (EP1) content. All paths have been verified against the real gam
 archive indexes.
 
 For each game version it lists every shipped file (544,670 in 2.31, 553,470 in 2.5)
-with its resolved path (99.97% and 99.83% coverage) and, for the base game and EP1
+with its resolved path (99.99% and 99.90% coverage) and, for the base game and EP1
 copy of the file, the content hash, size and segment count from the archive index.
 That makes it possible to see which files changed between versions (179,688 from
 2.31 to 2.5) and which base game files Phantom Liberty replaces with its own copy.

@@ -23,9 +23,9 @@ assets, source assets) are kept in the `unshipped` table.
 | Metric | 2.31 | 2.5 |
 |---|---|---|
 | Files shipped (unique hashes) | 544,670 | 553,470 |
-| Resolved paths | 544,520 | 552,517 |
-| Unresolved hashes | 150 | 953 |
-| Coverage | 99.97% | 99.83% |
+| Resolved paths | 544,620 | 552,892 |
+| Unresolved hashes | 50 | 578 |
+| Coverage | 99.99% | 99.90% |
 | Base game only | 427,174 | 436,272 |
 | EP1 only | 84,487 | 84,742 |
 | In both, EP1 copy differs | 26,099 | 25,431 |
@@ -35,8 +35,8 @@ assets, source assets) are kept in the `unshipped` table.
 | Metric | Value |
 |---|---|
 | Unshipped paths (version independent) | 206,780 |
-| Distinct resolved paths across both versions | 553,223 |
-| Unresolved hashes across both versions | 954 |
+| Distinct resolved paths across both versions | 553,598 |
+| Unresolved hashes across both versions | 579 |
 | Archives scanned | `archive\pc\content` (base game) and `archive\pc\ep1` |
 | 2.31 to 2.5 | 179,688 files changed, 9,507 added, 707 removed |
 
@@ -58,7 +58,9 @@ This database was built through multiple passes, then verified against the game 
    referenced resource paths.
 
 3. **External source ingestion** -- additional paths ingested from MlsetupBuilder
-   `materialDB.json` and `tablemodels.json` (44K+ `.glb` model paths).
+   `materialDB.json` and `tablemodels.json` (44K+ `.glb` model paths), and from the
+   REDmod tweak and script sources, which spell out resource paths that the game
+   itself stores only as hashes.
 
 4. **Deep body scan** -- full regex scan of decompressed CR2W property and export
    data (beyond the imports table) found additional paths embedded as string
@@ -67,21 +69,32 @@ This database was built through multiple passes, then verified against the game 
 5. **WolvenKit JSON exports** -- a set of exported game files was scanned for
    `DepotPath.$value` references, adding further paths.
 
-6. **Smart resolution** -- GPU-accelerated stem expansion and sibling inference:
-   known path stems combined with known suffixes and extensions (texture variants,
-   LOD levels) hashed in bulk and matched against the remaining unresolved set.
+6. **Smart resolution** -- GPU-accelerated dictionary search: every known file
+   name (with common name endings such as texture variants and LOD levels) tried in
+   every known directory. For unresolved files that import other resources, names
+   are also built from the names of those imports and tried in the directories
+   around them.
 
 7. **Token recombination** -- GPU-accelerated per-directory token recombination:
    filename tokens extracted from resolved paths recombined (1-6 tokens) and
    matched against remaining unresolved hashes, including cross-directory token
    augmentation and numeric range expansion.
 
-8. **Verification pass** -- every path is normalized (backslash collapse,
+8. **Id enumeration** -- generated names are enumerated on the GPU where resolved
+   paths show the pattern: every 32-bit value for names with an 8-digit hex id
+   (reflection probes) and every number in folders of numbered files (sound media).
+
+9. **Verification pass** -- every path is normalized (backslash collapse,
    lowercase) and must hash to its row's hash; a hash has the same path in every
    version; unshipped hashes appear in no version; the per-file columns are
    consistent; and the newest version's table is compared against a fresh read of
    the installed game's archive indexes. The database is only published when every
    check passes.
+
+In the GPU passes (6 to 8) a candidate only counts when its hash is the hash of a
+shipped file without a path, and each unresolved file is only matched with the
+extensions that fit its file type (read from the file itself), which keeps chance
+collisions out.
 
 A path is valid for every game version (the hash is computed from the path alone),
 so a path found while scanning one version also resolves that hash in every other
@@ -243,9 +256,9 @@ Resolved paths across both versions, by root folder:
 
 | Prefix | Count | Content |
 |---|---|---|
-| `base\` | 475,019 | Base game |
-| `ep1\` | 77,664 | Phantom Liberty |
-| `engine\` | 368 | Engine resources |
+| `base\` | 475,379 | Base game |
+| `ep1\` | 77,678 | Phantom Liberty |
+| `engine\` | 369 | Engine resources |
 | `dlc\` | 172 | DLC content |
 
 ## Top file types
@@ -254,16 +267,16 @@ Resolved paths across both versions:
 
 | Extension | Count |
 |---|---|
-| `.wem` | 122,439 |
-| `.mesh` | 105,379 |
-| `.json` | 74,071 |
-| `.xbm` | 56,406 |
+| `.wem` | 122,467 |
+| `.mesh` | 105,395 |
+| `.json` | 74,073 |
+| `.xbm` | 56,453 |
 | `.streamingsector` | 26,435 |
 | `.gidata` | 23,097 |
-| `.ent` | 22,004 |
+| `.ent` | 22,195 |
 | `.mlsetup` | 17,867 |
-| `.anims` | 13,993 |
-| `.mi` | 10,579 |
+| `.anims` | 14,001 |
+| `.mi` | 10,583 |
 
 ## Relation to other hash databases
 
@@ -287,6 +300,9 @@ Released under CC BY 4.0. See LICENSE for details.
 - [MlsetupBuilder](https://github.com/Neurolinked/MlsetupBuilder) -- MlsetupBuilder's
   bundled `tablemodels.json` and `materialDB.json` data files contributed resource
   paths.
+
+- REDmod (CD Projekt RED) -- the tweak and script sources shipped with REDmod
+  contributed resource paths.
 
 All path strings are derived from Cyberpunk 2077 game files. CD Projekt RED owns
 all rights to the original game content. This database contains only file path
