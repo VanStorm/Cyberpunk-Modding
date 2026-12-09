@@ -36,7 +36,7 @@ assets, source assets) are kept in the `unshipped` table.
 |---|---|
 | Unshipped paths (version independent) | 206,778 |
 | Distinct resolved paths across all versions | 553,671 |
-| Unresolved hashes across all versions | 585 |
+| Unresolved hashes across all versions | 585 (3 of them not shipped in the latest version) |
 | Archives scanned | `archive\pc\content` (base game) and `archive\pc\ep1` |
 | 2.31 to 2.5 | 179,688 files changed, 9,507 added, 707 removed |
 | 2.5 to 2.51 | 24,616 files changed, 173 added, 132 removed |
