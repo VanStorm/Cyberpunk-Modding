@@ -1,9 +1,9 @@
 # cyberpunk2077-resource-paths.db
 
 > **Note:** The database is distributed as `cyberpunk2077-resource-paths.7z`. It
-> contains `cyberpunk2077-resource-paths.db` with game versions 2.31 and 2.5 in the
-> schema described below. The previous releases' schema (single `paths` table) is
-> gone; see [Migrating from the previous schema](#migrating-from-the-previous-schema).
+> contains `cyberpunk2077-resource-paths.db` with game versions 2.31, 2.5 and 2.51 in
+> the schema described below. The schema of the releases before 2.0 (single `paths`
+> table) is gone; see [Migrating from the previous schema](#migrating-from-the-previous-schema).
 
 A SQLite database mapping FNV1a64 file hashes to human-readable resource paths for
 Cyberpunk 2077 (including Phantom Liberty / EP1), with per-version file data.
@@ -20,25 +20,26 @@ assets, source assets) are kept in the `unshipped` table.
 
 ## Stats
 
-| Metric | 2.31 | 2.5 |
-|---|---|---|
-| Files shipped (unique hashes) | 544,670 | 553,470 |
-| Resolved paths | 544,620 | 552,892 |
-| Unresolved hashes | 50 | 578 |
-| Coverage | 99.99% | 99.90% |
-| Base game only | 427,174 | 436,272 |
-| EP1 only | 84,487 | 84,742 |
-| In both, EP1 copy differs | 26,099 | 25,431 |
-| In both, EP1 copy identical | 6,910 | 7,025 |
-| Phantom entries (no data) | 0 | 0 |
+| Metric | 2.31 | 2.5 | 2.51 |
+|---|---|---|---|
+| Files shipped (unique hashes) | 544,670 | 553,470 | 553,511 |
+| Resolved paths | 544,620 | 552,892 | 552,929 |
+| Unresolved hashes | 50 | 578 | 582 |
+| Coverage | 99.99% | 99.90% | 99.89% |
+| Base game only | 427,174 | 436,272 | 436,308 |
+| EP1 only | 84,487 | 84,742 | 84,751 |
+| In both, EP1 copy differs | 26,099 | 25,431 | 25,427 |
+| In both, EP1 copy identical | 6,910 | 7,025 | 7,025 |
+| Phantom entries (no data) | 0 | 0 | 0 |
 
 | Metric | Value |
 |---|---|
-| Unshipped paths (version independent) | 206,780 |
-| Distinct resolved paths across both versions | 553,598 |
-| Unresolved hashes across both versions | 579 |
+| Unshipped paths (version independent) | 206,778 |
+| Distinct resolved paths across all versions | 553,671 |
+| Unresolved hashes across all versions | 585 |
 | Archives scanned | `archive\pc\content` (base game) and `archive\pc\ep1` |
 | 2.31 to 2.5 | 179,688 files changed, 9,507 added, 707 removed |
+| 2.5 to 2.51 | 24,616 files changed, 173 added, 132 removed |
 
 ## Background
 
@@ -105,7 +106,7 @@ version that ships it.
 ### files_&lt;version&gt;
 
 One table per game version, named after the version code: `files_2310` (2.31),
-`files_2500` (2.5). One row per hash shipped in that version. Every column after
+`files_2500` (2.5), `files_2510` (2.51). One row per hash shipped in that version. Every column after
 `path` exists twice, once for the base game copy (`basegame_`, from
 `archive\pc\content`) and once for the Phantom Liberty copy (`ep1_`, from
 `archive\pc\ep1`). A scope's columns are NULL when the file isn't in that scope.
@@ -164,7 +165,8 @@ One row per `files_` table.
 ### Version codes
 
 Version codes follow WolvenKit's numbering (major * 1000 + minor * 100 +
-hotfix * 10): 2.31 (2.3 hotfix 1) is `2310`, 2.5 is `2500`. They sort
+hotfix * 10): 2.31 (2.3 hotfix 1) is `2310`, 2.5 is `2500`, 2.51 (2.5 hotfix 1)
+is `2510`. They sort
 chronologically as plain integers, so the newest version is
 `SELECT table_name FROM versions ORDER BY game_version DESC LIMIT 1`.
 
@@ -252,30 +254,30 @@ SELECT hash FROM files_2500 WHERE path IS NULL;
 
 ## Path coverage
 
-Resolved paths across both versions, by root folder:
+Resolved paths across all versions, by root folder:
 
 | Prefix | Count | Content |
 |---|---|---|
-| `base\` | 475,379 | Base game |
+| `base\` | 475,452 | Base game |
 | `ep1\` | 77,678 | Phantom Liberty |
 | `engine\` | 369 | Engine resources |
 | `dlc\` | 172 | DLC content |
 
 ## Top file types
 
-Resolved paths across both versions:
+Resolved paths across all versions:
 
 | Extension | Count |
 |---|---|
-| `.wem` | 122,467 |
+| `.wem` | 122,476 |
 | `.mesh` | 105,395 |
 | `.json` | 74,073 |
 | `.xbm` | 56,453 |
-| `.streamingsector` | 26,435 |
+| `.streamingsector` | 26,436 |
 | `.gidata` | 23,097 |
-| `.ent` | 22,195 |
+| `.ent` | 22,197 |
 | `.mlsetup` | 17,867 |
-| `.anims` | 14,001 |
+| `.anims` | 14,009 |
 | `.mi` | 10,583 |
 
 ## Relation to other hash databases
